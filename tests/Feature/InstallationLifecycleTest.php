@@ -16,6 +16,7 @@ use App\Models\InstallationJob;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class InstallationLifecycleTest extends TestCase
@@ -78,7 +79,7 @@ class InstallationLifecycleTest extends TestCase
         $this->assertSame($newDeadline, $this->job()->first_valid_until->toIso8601String());
     }
 
-    public function test_first_deadline_is_end_of_third_calendar_day_in_poland(): void
+    public function test_first_deadline_is_end_of_third_working_day_in_poland(): void
     {
         $job = $this->job();
         $this->assertSame('2026-11-18T23:00:00+00:00', $job->first_valid_until->toIso8601String());
@@ -88,10 +89,60 @@ class InstallationLifecycleTest extends TestCase
         $this->assertSame(Decision::Manual, $this->select()->decision);
     }
 
-    public function test_daylight_saving_deadline_uses_calendar_days_not_72_hours(): void
+    public function test_daylight_saving_deadline_uses_working_days_not_72_hours(): void
     {
         $deadline = Validity::firstDeadline(CarbonImmutable::parse('2026-03-27T22:00:00Z'));
-        $this->assertSame('2026-03-29T22:00:00+00:00', $deadline->toIso8601String());
+        $this->assertSame('2026-03-31T22:00:00+00:00', $deadline->toIso8601String());
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function workingDayDeadlines(): array
+    {
+        return [
+            'Friday counts, weekend does not' => ['2026-11-20T15:00:00+01:00', '2026-11-25T00:00:00+01:00'],
+            'Saturday starts counting on Monday' => ['2026-11-21T15:00:00+01:00', '2026-11-26T00:00:00+01:00'],
+            'Sunday starts counting on Monday' => ['2026-11-22T15:00:00+01:00', '2026-11-26T00:00:00+01:00'],
+            'New Year and year boundary' => ['2026-12-31T15:00:00+01:00', '2027-01-06T00:00:00+01:00'],
+            'Epiphany' => ['2026-01-06T15:00:00+01:00', '2026-01-10T00:00:00+01:00'],
+            'Easter Monday' => ['2026-04-03T15:00:00+02:00', '2026-04-09T00:00:00+02:00'],
+            'May holidays' => ['2026-04-30T15:00:00+02:00', '2026-05-06T00:00:00+02:00'],
+            'Constitution Day on weekday' => ['2027-05-03T15:00:00+02:00', '2027-05-07T00:00:00+02:00'],
+            'Corpus Christi' => ['2026-06-03T15:00:00+02:00', '2026-06-09T00:00:00+02:00'],
+            'Assumption on weekday' => ['2025-08-15T15:00:00+02:00', '2025-08-21T00:00:00+02:00'],
+            'All Saints on weekday' => ['2027-11-01T15:00:00+01:00', '2027-11-05T00:00:00+01:00'],
+            'Independence Day' => ['2026-11-10T15:00:00+01:00', '2026-11-14T00:00:00+01:00'],
+            'Christmas Eve and Christmas' => ['2025-12-23T15:00:00+01:00', '2025-12-31T00:00:00+01:00'],
+            'Christmas Eve before 2025 remains working day' => ['2024-12-23T15:00:00+01:00', '2024-12-28T00:00:00+01:00'],
+            'UTC input uses Polish calendar date' => ['2026-11-22T23:30:00Z', '2026-11-26T00:00:00+01:00'],
+        ];
+    }
+
+    #[DataProvider('workingDayDeadlines')]
+    public function test_first_deadline_skips_weekends_and_polish_holidays(string $created, string $expected): void
+    {
+        $deadline = Validity::firstDeadline(CarbonImmutable::parse($created));
+
+        $this->assertSame($expected, $deadline->setTimezone('Europe/Warsaw')->toIso8601String());
+    }
+
+    public function test_weekend_job_remains_active_until_end_of_third_working_day(): void
+    {
+        $this->at('2026-11-20 14:00:00 UTC');
+        $job = $this->job();
+
+        $this->at('2026-11-23 10:00:00 UTC');
+        $this->artisan('blancco:expire')->assertSuccessful();
+        $this->assertSame('open', $job->fresh()->lifecycle_status);
+        $this->assertSame('open', $job->fresh()->effectiveStatus());
+        $this->assertSame(Decision::Auto, $this->select()->decision);
+
+        $this->at('2026-11-24 23:00:00 UTC');
+        $this->assertSame('expired', $job->fresh()->effectiveStatus());
+        $this->assertSame(Decision::Manual, $this->select()->decision);
+        $this->artisan('blancco:expire')->assertSuccessful();
+        $this->assertSame('expired', $job->fresh()->lifecycle_status);
     }
 
     public function test_import_does_not_duplicate_or_extend_expired_job(): void
