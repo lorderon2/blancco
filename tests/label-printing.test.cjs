@@ -75,9 +75,21 @@ test('missing key never reaches the local printer', async () => {
     assert.match(app.elements['label-status'].textContent, /Brak klucza/);
 });
 
-test('disconnected saved printer and other printer models keep scanning disabled', async () => {
-    const app = await screen({available: [{...printer, name: 'Other printer'}]});
+test('network printers are excluded and keep scanning disabled', async () => {
+    const app = await screen({available: [{...printer, connection: 'network'}]});
     assert.equal(app.elements['label-serial'].disabled, true);
     await app.scan();
     assert.equal(app.calls.length, 1);
+});
+
+
+test('USB printer identified by its serial number remains selectable and receives the print job', async () => {
+    const app = await screen({available: [{...printer, name: '29105000510'}]});
+    assert.equal(app.elements['label-serial'].disabled, false);
+    const pending = app.scan();
+    app.release();
+    await pending;
+    const writes = app.calls.filter(call => call.url.endsWith('/write'));
+    assert.equal(writes.length, 1);
+    assert.equal(JSON.parse(writes[0].options.body).device.name, '29105000510');
 });

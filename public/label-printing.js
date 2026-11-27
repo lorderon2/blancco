@@ -50,11 +50,11 @@
         try {
             const response = await bridge('available');
             const available = await response.json();
-            devices = (available.printer || []).filter(device => device.connection === 'usb' && /GK420t/i.test(device.name));
+            devices = (available.printer || []).filter(device => typeof device.connection === 'string' && device.connection.toLowerCase() === 'usb');
             printers.replaceChildren(new Option('Wybierz drukarkę USB', ''));
-            for (const device of devices) printers.add(new Option(device.name, device.uid));
+            for (const device of devices) printers.add(new Option(device.name || device.uid, device.uid));
             if (devices.some(device => device.uid === savedPrinter)) printers.value = savedPrinter;
-            show(devices.length ? 'Wybierz drukarkę. Po wybraniu możesz skanować seriale.' : 'Nie wykryto drukarki USB Zebra GK420t. Sprawdź kabel, zasilanie i konfigurację Browser Print.', !devices.length);
+            show(devices.length ? 'Wybierz drukarkę. Po wybraniu możesz skanować seriale.' : 'Browser Print nie zwrócił żadnej drukarki USB. Sprawdź kabel, zasilanie i konfigurację Browser Print.', !devices.length);
         } catch (error) {
             devices = [];
             printers.replaceChildren(new Option('Wybierz drukarkę USB', ''));
