@@ -46,7 +46,7 @@ final class LegacyConfiguration
             $image = $code === 'PL' ? "1WIN {$short} PL" : "{$code} {$short}";
         }
 
-        return ['requires_coa' => $requiresCoa, 'windows_version' => $windows, 'country' => $country, 'image_name_snapshot' => $image, 'use_dpk' => $useDpk,
+        return ['requires_coa' => $requiresCoa, 'windows_version' => $windows, 'country' => $country, 'image_name_snapshot' => str_replace(' ', '', $image), 'use_dpk' => $useDpk,
             'preparation_status' => $blocked ? 'blocked' : 'ready', 'blocked_reason' => $blocked, 'rule_version' => 'legacy-v1'];
     }
 }
