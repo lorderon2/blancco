@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Domain\Installations\ImportAssignment;
 use App\Domain\Installations\ManageAttempts;
+use App\Models\Image;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -27,7 +28,8 @@ class ImageNameOverrideTest extends TestCase
         $job = $importer->import($data);
         $deadline = $job->first_valid_until;
         $originalHash = $job->configuration_hash;
-        $job->update(['image_name_override' => 'WIN_TEST']);
+        $image = Image::create(['name' => 'WIN_TEST', 'system' => 'WINDOWS_11', 'edition' => 'PRO', 'language' => 'PL']);
+        $job->update(['image_id' => $image->id]);
 
         $updated = $importer->import($data);
         $hash = $updated->configuration_hash;
@@ -48,7 +50,8 @@ class ImageNameOverrideTest extends TestCase
         $importer = app(ImportAssignment::class);
         $data = $this->assignment();
         $job = $importer->import($data);
-        $job->update(['image_name_override' => 'WIN_TEST']);
+        $image = Image::create(['name' => 'WIN_TEST', 'system' => 'WINDOWS_11', 'edition' => 'PRO', 'language' => 'PL']);
+        $job->update(['image_id' => $image->id]);
 
         $updated = $importer->import(array_replace($data, ['use_dpk' => false, 'blocked_reason' => 'Brak danych AIKEN.']));
         $other = $importer->import($this->assignment('1056652'));
@@ -58,7 +61,7 @@ class ImageNameOverrideTest extends TestCase
         $this->assertSame('blocked', $updated->preparation_status);
         $this->assertSame('Brak danych AIKEN.', $updated->blocked_reason);
         $this->assertSame('1WIN11PROPL', $other->image_name_snapshot);
-        $this->assertNull($other->image_name_override);
+        $this->assertNull($other->image_id);
     }
 
     public function test_removing_override_restores_generated_name_on_reimport(): void
@@ -66,9 +69,10 @@ class ImageNameOverrideTest extends TestCase
         $importer = app(ImportAssignment::class);
         $data = $this->assignment();
         $job = $importer->import($data);
-        $job->update(['image_name_override' => 'WIN_TEST']);
+        $image = Image::create(['name' => 'WIN_TEST', 'system' => 'WINDOWS_11', 'edition' => 'PRO', 'language' => 'PL']);
+        $job->update(['image_id' => $image->id]);
         $importer->import($data);
-        $job->update(['image_name_override' => null]);
+        $job->update(['image_id' => null]);
 
         $updated = $importer->import($data);
 

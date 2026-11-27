@@ -39,8 +39,8 @@ final class ImportAssignment
                 return $existing;
             }
             $config = app(LegacyConfiguration::class)->resolve($data['source'], $data['windows_version'], $data['country'], (bool) $data['use_dpk'], (bool) ($data['has_coa'] ?? false));
-            if ($existing?->image_name_override !== null) {
-                $config['image_name_snapshot'] = $existing->image_name_override;
+            if ($existing?->image !== null) {
+                $config['image_name_snapshot'] = $existing->image->name;
             }
             if (! empty($data['blocked_reason'])) {
                 $config['preparation_status'] = 'blocked';
