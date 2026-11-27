@@ -1,0 +1,120 @@
+(() => {
+    'use strict';
+
+    const form = document.getElementById('label-form');
+    const serial = document.getElementById('label-serial');
+    const printers = document.getElementById('label-printer');
+    const discover = document.getElementById('label-discover');
+    const submit = document.getElementById('label-submit');
+    const status = document.getElementById('label-status');
+    const storageKey = 'blancco.labelPrinter';
+    const bridgeUrl = 'http://127.0.0.1:9100/';
+    let devices = [];
+    let busy = false;
+    let savedPrinter = '';
+    try { savedPrinter = localStorage.getItem(storageKey) || ''; } catch { /* Storage may be blocked. */ }
+
+    function show(message, error = false) {
+        status.textContent = message;
+        status.className = error ? 'notice error' : 'notice';
+    }
+
+    function updateControls() {
+        const ready = !busy && devices.some(device => device.uid === printers.value);
+        serial.disabled = !ready;
+        submit.disabled = !ready;
+        printers.disabled = busy;
+        discover.disabled = busy;
+        if (ready) serial.focus();
+    }
+
+    async function bridge(path, payload) {
+        const response = await fetch(bridgeUrl + path, {
+            method: payload ? 'POST' : 'GET',
+            body: payload ? JSON.stringify(payload) : undefined,
+            // Browser Print accepts JSON as text, without a CORS preflight.
+            headers: payload ? {'Content-Type': 'text/plain;charset=UTF-8'} : {},
+            signal: AbortSignal.timeout(15000),
+            credentials: 'omit',
+            cache: 'no-store',
+        });
+        if (!response.ok) throw new Error('Browser Print odrzucił żądanie. Sprawdź uprawnienia strony w Browser Print.');
+        return response;
+    }
+
+    async function findPrinters() {
+        if (busy) return;
+        busy = true;
+        updateControls();
+        show('Wyszukiwanie drukarek USB…');
+        try {
+            const response = await bridge('available');
+            const available = await response.json();
+            devices = (available.printer || []).filter(device => device.connection === 'usb' && /GK420t/i.test(device.name));
+            printers.replaceChildren(new Option('Wybierz drukarkę USB', ''));
+            for (const device of devices) printers.add(new Option(device.name, device.uid));
+            if (devices.some(device => device.uid === savedPrinter)) printers.value = savedPrinter;
+            show(devices.length ? 'Wybierz drukarkę. Po wybraniu możesz skanować seriale.' : 'Nie wykryto drukarki USB Zebra GK420t. Sprawdź kabel, zasilanie i konfigurację Browser Print.', !devices.length);
+        } catch (error) {
+            devices = [];
+            printers.replaceChildren(new Option('Wybierz drukarkę USB', ''));
+            show('Nie można połączyć się z Zebra Browser Print. Uruchom program i zezwól stronie na dostęp do sieci lokalnej w przeglądarce.', true);
+        } finally {
+            busy = false;
+            updateControls();
+        }
+    }
+
+    discover.addEventListener('click', findPrinters);
+    printers.addEventListener('change', () => {
+        savedPrinter = printers.value;
+        try { localStorage.setItem(storageKey, savedPrinter); } catch { /* Printing works without storage. */ }
+        updateControls();
+    });
+
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (busy) return;
+        const device = devices.find(device => device.uid === printers.value);
+        const scannedSerial = serial.value.trim();
+        if (!device || !scannedSerial) return;
+        busy = true;
+        updateControls();
+        show(`Pobieranie klucza dla ${scannedSerial}…`);
+        let sending = false;
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': form.querySelector('[name="_token"]').value,
+                },
+                body: JSON.stringify({serial: scannedSerial}),
+                signal: AbortSignal.timeout(120000),
+                cache: 'no-store',
+            });
+            if (response.redirected || response.status === 401 || response.status === 419) {
+                throw new Error('Sesja wygasła. Odśwież stronę i zaloguj się ponownie.');
+            }
+            const label = await response.json();
+            if (!response.ok) throw new Error(label.errors?.serial?.[0] || label.message || 'Nie udało się pobrać etykiety.');
+            if (typeof label.zpl !== 'string' || label.serial !== scannedSerial) throw new Error('Nieprawidłowa odpowiedź z etykietą.');
+            sending = true;
+            show(`Wysyłanie etykiety ${scannedSerial} do ${device.name}…`);
+            await bridge('write', {device: {...device, version: 2}, data: label.zpl});
+            serial.value = '';
+            show(`Wysłano etykietę ${scannedSerial} do ${device.name}. Możesz skanować kolejny serial.`);
+        } catch (error) {
+            show(sending
+                ? 'Nie otrzymano potwierdzenia wysłania. Sprawdź drukarkę przed ponownym skanem — etykieta mogła już zostać wydrukowana.'
+                : `Nie wysłano etykiety. ${error.message}`, true);
+        } finally {
+            busy = false;
+            updateControls();
+            if (serial.value) serial.select();
+        }
+    });
+
+    findPrinters();
+})();

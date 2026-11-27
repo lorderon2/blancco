@@ -3,6 +3,7 @@
 use App\Http\Controllers\AttemptController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\InstallationJobController;
+use App\Http\Controllers\LabelController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\UserController;
@@ -20,6 +21,8 @@ Route::middleware('guest')->group(function () {
 Route::middleware(['auth', EnsureActiveUser::class])->group(function () {
     Route::get('/', fn () => redirect()->route('jobs.index'));
     Route::post('/logout', [AuthController::class, 'destroy'])->name('logout');
+    Route::get('/etykiety', [LabelController::class, 'index'])->name('labels.index');
+    Route::post('/etykiety', [LabelController::class, 'store'])->middleware('throttle:60,1')->name('labels.store');
     Route::get('/zlecenia', [InstallationJobController::class, 'index'])->name('jobs.index');
     Route::get('/zlecenia/nowe', [InstallationJobController::class, 'create'])->name('jobs.create');
     Route::post('/zlecenia/seriale-bc', [InstallationJobController::class, 'bcSerials'])->middleware('throttle:20,1')->name('jobs.bc-serials');
