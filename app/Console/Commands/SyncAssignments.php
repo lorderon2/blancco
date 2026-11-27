@@ -7,11 +7,15 @@ use App\Integrations\SynchronizeAssignments;
 use App\Models\Order;
 use App\Models\SyncRun;
 use Illuminate\Console\Command;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Process;
 
 class SyncAssignments extends Command
 {
-    protected $signature = 'blancco:sync {source : bc lub departments}';
+    protected $signature = 'blancco:sync {source : bc lub departments}
+        {--run-id= : Wewnętrzny identyfikator nadzorowanego przebiegu BC}
+        {--lock-owner= : Właściciel blokady nadzorowanego przebiegu BC}';
 
     protected $description = 'Synchronizuje skonfigurowane źródło; nie łączy się z wyłączonymi integracjami';
 
@@ -28,13 +32,64 @@ class SyncAssignments extends Command
 
             return self::FAILURE;
         }
-        $lock = Cache::lock('blancco:sync:'.$source, 600);
+        if ($this->option('run-id') !== null) {
+            $run = SyncRun::where('source', 'bc')->where('state', 'running')->find($this->option('run-id'));
+            $owner = $this->option('lock-owner');
+            if ($source !== 'bc' || ! $run || ! is_string($owner) || $owner === '' || ! Cache::restoreLock('blancco:sync:bc', $owner)->isOwnedByCurrentProcess()) {
+                $this->error('Brak aktywnego nadzorowanego przebiegu BC.');
+
+                return self::FAILURE;
+            }
+
+            return $this->synchronize($source, $run, $bc, $departments);
+        }
+        $lock = Cache::lock('blancco:sync:'.$source, $source === 'bc' ? 960 : 600);
         if (! $lock->get()) {
             $this->warn('Synchronizacja tego źródła już trwa.');
 
             return self::FAILURE;
         }
-        $run = SyncRun::create(['source' => $source, 'state' => 'running', 'started_at' => now()]);
+        try {
+            if ($source === 'bc') {
+                SyncRun::where('source', 'bc')->where('state', 'running')->where('started_at', '<=', now()->subMinutes(15))
+                    ->update(['state' => 'failed', 'finished_at' => now(), 'safe_error' => 'Przerwano synchronizację BC po przekroczeniu limitu 15 minut.']);
+            }
+            $run = SyncRun::create(['source' => $source, 'state' => 'running', 'started_at' => now()]);
+            if ($source !== 'bc') {
+                return $this->synchronize($source, $run, $bc, $departments);
+            }
+            $result = Process::path(base_path())->timeout(900)->run([
+                PHP_BINARY, base_path('artisan'), 'blancco:sync', 'bc',
+                '--run-id='.$run->id, '--lock-owner='.$lock->owner(), '--no-interaction',
+            ], function (string $type, string $buffer): void {
+                $this->output->write($buffer);
+            });
+            if ($run->refresh()->state === 'running') {
+                $run->update(['state' => 'failed', 'finished_at' => now(), 'safe_error' => 'Proces synchronizacji BC zakończył się bez wyniku. Kolejne uruchomienie ponowi synchronizację.']);
+
+                return self::FAILURE;
+            }
+
+            return $result->successful() ? self::SUCCESS : self::FAILURE;
+        } catch (ProcessTimedOutException $e) {
+            $run->update(['state' => 'failed', 'finished_at' => now(), 'safe_error' => 'Przerwano synchronizację BC po przekroczeniu limitu 15 minut.']);
+            $this->error('Przerwano synchronizację BC po 15 minutach. Kolejne uruchomienie ponowi synchronizację.');
+
+            return self::FAILURE;
+        } catch (\Throwable $e) {
+            if (isset($run)) {
+                $run->update(['state' => 'failed', 'finished_at' => now(), 'safe_error' => 'Nie udało się uruchomić procesu synchronizacji.']);
+            }
+            $this->error('Nie udało się uruchomić procesu synchronizacji.');
+
+            return self::FAILURE;
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function synchronize(string $source, SyncRun $run, SynchronizeAssignments $bc, DepartmentOrders $departments): int
+    {
         try {
             $count = 0;
             if ($source === 'departments') {
@@ -56,8 +111,6 @@ class SyncAssignments extends Command
             $this->error('Błąd synchronizacji. Szczegóły połączenia i dane licencji nie są logowane.');
 
             return self::FAILURE;
-        } finally {
-            $lock->release();
         }
     }
 }

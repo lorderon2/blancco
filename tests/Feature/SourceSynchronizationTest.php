@@ -8,9 +8,11 @@ use App\Integrations\BcLedger;
 use App\Integrations\SynchronizeAssignments;
 use App\Models\Device;
 use App\Models\Order;
+use App\Models\SyncRun;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -107,7 +109,10 @@ class SourceSynchronizationTest extends TestCase
         app(SynchronizeAssignments::class)->document($order);
         $this->assertSame(Decision::Blocked, app(SelectInstallation::class)->forDevice(Device::first())->decision);
         config(['blancco.sync_enabled' => true, 'blancco.import_from' => '2026-11-17', 'blancco.bc.table' => 'nonexistent']);
-        $this->artisan('blancco:sync', ['source' => 'bc'])->assertFailed();
+        $lock = Cache::lock('blancco:sync:bc', 960);
+        $lock->get();
+        $run = SyncRun::create(['source' => 'bc', 'state' => 'running', 'started_at' => now()]);
+        $this->artisan('blancco:sync', ['source' => 'bc', '--run-id' => $run->id, '--lock-owner' => $lock->owner()])->assertFailed();
         $this->assertDatabaseHas('sync_runs', ['source' => 'bc', 'state' => 'failed']);
     }
 
