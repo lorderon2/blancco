@@ -7,6 +7,10 @@
     const discover = document.getElementById('label-discover');
     const submit = document.getElementById('label-submit');
     const status = document.getElementById('label-status');
+    const settings = document.getElementById('label-settings');
+    const settingsOpen = document.getElementById('label-settings-open');
+    const settingsClose = document.getElementById('label-settings-close');
+    const settingsStatus = document.getElementById('label-settings-status');
     const storageKey = 'blancco.labelPrinter';
     const bridgeUrl = 'http://127.0.0.1:9100/';
     let devices = [];
@@ -17,6 +21,8 @@
     function show(message, error = false) {
         status.textContent = message;
         status.className = error ? 'notice error' : 'notice';
+        settingsStatus.textContent = message;
+        settingsStatus.className = status.className;
     }
 
     function updateControls() {
@@ -25,7 +31,8 @@
         submit.disabled = !ready;
         printers.disabled = busy;
         discover.disabled = busy;
-        if (ready) serial.focus();
+        settingsOpen.disabled = busy;
+        if (ready && !settings.open) serial.focus();
     }
 
     async function bridge(path, payload) {
@@ -54,7 +61,7 @@
             printers.replaceChildren(new Option('Wybierz drukarkę USB', ''));
             for (const device of devices) printers.add(new Option(device.name || device.uid, device.uid));
             if (devices.some(device => device.uid === savedPrinter)) printers.value = savedPrinter;
-            show(devices.length ? 'Wybierz drukarkę. Po wybraniu możesz skanować seriale.' : 'Browser Print nie zwrócił żadnej drukarki USB. Sprawdź kabel, zasilanie i konfigurację Browser Print.', !devices.length);
+            show(devices.some(device => device.uid === printers.value) ? `Gotowe do skanowania · ${devices.find(device => device.uid === printers.value)?.name || printers.value}` : devices.length ? 'Wybierz drukarkę w ustawieniach, aby rozpocząć skanowanie.' : 'Browser Print nie zwrócił żadnej drukarki USB. Sprawdź kabel, zasilanie i konfigurację Browser Print.', !devices.length);
         } catch (error) {
             devices = [];
             printers.replaceChildren(new Option('Wybierz drukarkę USB', ''));
@@ -65,10 +72,16 @@
         }
     }
 
+    settingsOpen.addEventListener('click', () => settings.showModal());
+    settingsClose.addEventListener('click', () => settings.close());
+    settings.addEventListener('cancel', event => event.preventDefault());
+    settings.addEventListener('close', updateControls);
+
     discover.addEventListener('click', findPrinters);
     printers.addEventListener('change', () => {
         savedPrinter = printers.value;
         try { localStorage.setItem(storageKey, savedPrinter); } catch { /* Printing works without storage. */ }
+        show(printers.value ? `Gotowe do skanowania · ${devices.find(device => device.uid === printers.value)?.name || printers.value}` : 'Wybierz drukarkę w ustawieniach, aby rozpocząć skanowanie.');
         updateControls();
     });
 

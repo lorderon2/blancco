@@ -7,10 +7,12 @@ const printer = {uid: 'usb-1', name: 'ZDesigner GK420t', connection: 'usb', devi
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 async function screen({writeFails = false, cloudFails = false, available = [printer]} = {}) {
-    const elements = Object.fromEntries(['label-form', 'label-serial', 'label-printer', 'label-discover', 'label-submit', 'label-status'].map(id => [id, {
-        value: '', disabled: false, listeners: {},
+    const elements = Object.fromEntries(['label-form', 'label-serial', 'label-printer', 'label-discover', 'label-submit', 'label-status', 'label-settings', 'label-settings-open', 'label-settings-close', 'label-settings-status'].map(id => [id, {
+        value: '', disabled: false, open: false, focusCount: 0, listeners: {},
+        showModal() { this.open = true; },
+        close() { this.open = false; this.listeners.close?.(); },
         addEventListener(event, handler) { this.listeners[event] = handler; },
-        replaceChildren() { this.value = ''; }, add() {}, focus() {}, select() {},
+        replaceChildren() { this.value = ''; }, add() {}, focus() { this.focusCount++; }, select() {},
     }]));
     elements['label-form'].action = 'https://app.test/etykiety';
     elements['label-form'].querySelector = () => ({value: 'csrf'});
@@ -92,4 +94,21 @@ test('USB printer identified by its serial number remains selectable and receive
     const writes = app.calls.filter(call => call.url.endsWith('/write'));
     assert.equal(writes.length, 1);
     assert.equal(JSON.parse(writes[0].options.body).device.name, '29105000510');
+});
+
+
+test('settings remain hidden until requested and closing returns focus to scanning', async () => {
+    const app = await screen();
+    const dialog = app.elements['label-settings'];
+    const serial = app.elements['label-serial'];
+    assert.equal(dialog.open, false);
+    app.elements['label-settings-open'].listeners.click();
+    assert.equal(dialog.open, true);
+    const focused = serial.focusCount;
+    app.elements['label-printer'].listeners.change();
+    assert.equal(serial.focusCount, focused);
+    app.elements['label-settings-close'].listeners.click();
+    assert.equal(dialog.open, false);
+    assert.equal(serial.focusCount, focused + 1);
+    assert.equal(serial.disabled, false);
 });
