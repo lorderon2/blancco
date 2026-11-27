@@ -12,13 +12,13 @@ class ZebraLabel
             throw new InvalidArgumentException('Nieprawidłowy serial lub klucz produktu.');
         }
 
-        $serialWidth = min(16, intdiv(760, strlen('Serial Number: '.$serial)));
+        $serialFont = strlen('Serial Number: '.$serial) <= 63 ? '^ADN,18,10' : '^AAN,18,5';
         $serialField = $this->encode('Serial Number: '.$serial);
         $keyField = $this->encode(strtoupper($productKey));
 
         return "^XA^PW800^LL160^LH0,0^LS0^PON^FWN\n"
-            ."^FO20,14^A0N,26,{$serialWidth}^FH\\^FD{$serialField}^FS\n"
-            ."^FO20,66^A0N,48,25^FH\\^FD{$keyField}^FS\n"
+            ."^FO20,18{$serialFont}^FH\\^FD{$serialField}^FS\n"
+            ."^FO20,66^ADN,36,20^FH\\^FD{$keyField}^FS\n"
             .'^PQ1,0,1,N^XZ';
     }
 
