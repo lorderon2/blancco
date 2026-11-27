@@ -40,7 +40,7 @@ class DepartmentImportTest extends TestCase
         $service->sync();
         $this->assertDatabaseCount('installation_jobs', 1);
         $this->assertDatabaseHas('orders', ['external_id' => '42', 'document_number' => 'Kraków_42', 'source' => 'department']);
-        $this->assertDatabaseHas('installation_jobs', ['image_name_snapshot' => '2WIN 11 PRO PL ODD', 'use_dpk' => false]);
+        $this->assertDatabaseHas('installation_jobs', ['image_name_snapshot' => '2WIN11PROPLODD', 'use_dpk' => false]);
         $this->assertDatabaseHas('sync_cursors', ['source' => 'departments']);
     }
 }

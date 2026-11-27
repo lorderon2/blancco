@@ -39,7 +39,7 @@ class PanelTest extends TestCase
         $jobId = InstallationJob::oldest('id')->firstOrFail()->id;
         $response->assertRedirect('/zlecenia/'.$jobId);
         $this->assertDatabaseCount('installation_jobs', 2);
-        $this->get('/zlecenia/'.$jobId)->assertOk()->assertSee('PF123')->assertSee('1WIN 11 PRO PL');
+        $this->get('/zlecenia/'.$jobId)->assertOk()->assertSee('PF123')->assertSee('1WIN11PROPL');
         $this->post('/zlecenia/'.$jobId.'/anuluj', ['reason' => 'Wycofano dokument'])->assertRedirect();
         $this->assertDatabaseHas('installation_jobs', ['id' => $jobId, 'lifecycle_status' => 'cancelled']);
         $this->post('/zlecenia', $data)->assertRedirect('/zlecenia/'.$jobId);
@@ -77,7 +77,7 @@ class PanelTest extends TestCase
         $this->actingAs(User::factory()->create());
         $job = app(ImportAssignment::class)->import(['source' => 'manual', 'external_id' => '<script>alert(1)</script>', 'document_number' => '<script>alert(1)</script>',
             'serial' => 'SAFE123', 'windows_version' => 'WINDOWS_11_PRO', 'country' => 'Polska', 'use_dpk' => false, 'assigned_at' => now()]);
-        $this->travel(4)->days();
+        $this->travelTo($job->first_valid_until);
         $this->get('/zlecenia?state=expired')->assertOk()->assertSee('SAFE123')->assertSee('Wygasłe')->assertDontSee('<script>alert(1)</script>', false);
         $this->get('/zlecenia?state=open')->assertOk()->assertDontSee('SAFE123');
     }
