@@ -13,6 +13,36 @@ class ReportSummary
         return $reports[0] ?? null;
     }
 
+    /**
+     * @param  array<int, array<string, mixed>>  $reports
+     */
+    public function productKeyForLabel(array $reports): ?string
+    {
+        $installations = [];
+        foreach ($reports as $report) {
+            foreach ($this->entries($report['data']['blancco_reimage_report']['reimages'] ?? [], 'reimage') as $reimage) {
+                if ($this->field($reimage, 'state') !== 'Successful') {
+                    continue;
+                }
+
+                $completedAt = PHP_INT_MIN;
+                foreach ([$this->field($reimage, 'end_time'), $this->field($reimage, 'start_time'), $report['date'] ?? null] as $date) {
+                    if (is_string($date) && $this->timestamp($date) !== PHP_INT_MIN) {
+                        $completedAt = $this->timestamp($date);
+                        break;
+                    }
+                }
+
+                $installations[] = ['completed_at' => $completedAt, 'key' => $this->field($this->field($reimage, 'dpk'), 'product_key')];
+            }
+        }
+
+        usort($installations, fn (array $a, array $b): int => $b['completed_at'] <=> $a['completed_at']);
+        $key = $installations[0]['key'] ?? null;
+
+        return is_string($key) ? $key : null;
+    }
+
     public function dateLabel(?string $date): string
     {
         try {

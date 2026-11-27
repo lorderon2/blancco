@@ -62,7 +62,7 @@ class LabelPrintingTest extends TestCase
         Http::assertSentCount(1);
     }
 
-    public function test_latest_report_without_key_does_not_fall_back_to_old_key(): void
+    public function test_latest_successful_installation_without_key_does_not_fall_back_to_old_key(): void
     {
         Http::fake(['cloud.test/*' => Http::response(['reports' => [
             $this->report('11111111-1111-4111-8111-111111111111', '2026-11-01', 'AAAAA-BBBBB-CCCCC-DDDDD-EEEEE'),
@@ -70,7 +70,7 @@ class LabelPrintingTest extends TestCase
         ]])]);
 
         $this->actingAs(User::factory()->create())->postJson('/etykiety', ['serial' => 'PF123'])
-            ->assertUnprocessable()->assertJsonMissingPath('zpl')->assertJsonPath('message', 'Najnowszy raport nie zawiera poprawnego klucza produktu. Nie wysłano etykiety.');
+            ->assertUnprocessable()->assertJsonMissingPath('zpl')->assertJsonPath('message', 'Nie znaleziono poprawnego klucza produktu w ostatniej udanej instalacji. Nie wysłano etykiety.');
         Http::assertSentCount(1);
     }
 
@@ -90,12 +90,49 @@ class LabelPrintingTest extends TestCase
         Http::assertNothingSent();
     }
 
-    private function report(string $uuid, string $date, string $key, string $serial = 'PF123'): array
+    public function test_failed_report_with_newer_header_does_not_hide_later_successful_installation_key(): void
+    {
+        Http::fake(['cloud.test/*' => Http::response(['reports' => [
+            $this->report('11111111-1111-4111-8111-111111111111', '2026-11-27T11:29:01+0100', 'AAAAA-BBBBB-CCCCC-DDDDD-EEEEE', '4X63LN3', 'Successful', '2026-11-27T13:13:00+0100'),
+            $this->report('22222222-2222-4222-8222-222222222222', '2026-11-27T11:41:37+0000', '', '4X63LN3', 'Failed', '2026-11-27T12:41:38+0100'),
+        ]])]);
+
+        $response = $this->actingAs(User::factory()->create())->postJson('/etykiety', ['serial' => '4X63LN3'])->assertOk();
+
+        $this->assertStringContainsString('\\41\\41\\41\\41\\41\\2D\\42', $response->json('zpl'));
+        Http::assertSentCount(1);
+    }
+
+    public function test_successful_installations_are_ordered_by_end_time_instead_of_report_header(): void
+    {
+        Http::fake(['cloud.test/*' => Http::response(['reports' => [
+            $this->report('11111111-1111-4111-8111-111111111111', '2026-11-27T11:29:01+0100', 'AAAAA-BBBBB-CCCCC-DDDDD-EEEEE', 'PF123', 'Successful', '2026-11-27T13:13:00+0100'),
+            $this->report('22222222-2222-4222-8222-222222222222', '2026-11-27T11:41:37+0000', 'OLD11-OLD22-OLD33-OLD44-OLD55', 'PF123', 'Successful', '2026-11-27T12:41:38+0100'),
+        ]])]);
+
+        $response = $this->actingAs(User::factory()->create())->postJson('/etykiety', ['serial' => 'PF123'])->assertOk();
+
+        $this->assertStringContainsString('\\41\\41\\41\\41\\41\\2D\\42', $response->json('zpl'));
+        Http::assertSentCount(1);
+    }
+
+    public function test_failed_installation_with_a_key_is_not_printed(): void
+    {
+        Http::fake(['cloud.test/*' => Http::response(['reports' => [
+            $this->report('11111111-1111-4111-8111-111111111111', '2026-11-27', 'AAAAA-BBBBB-CCCCC-DDDDD-EEEEE', 'PF123', 'Failed'),
+        ]])]);
+
+        $this->actingAs(User::factory()->create())->postJson('/etykiety', ['serial' => 'PF123'])
+            ->assertUnprocessable()->assertJsonMissingPath('zpl');
+        Http::assertSentCount(1);
+    }
+
+    private function report(string $uuid, string $date, string $key, string $serial = 'PF123', string $state = 'Successful', ?string $endTime = null): array
     {
         return ['blancco_data' => [
             'description' => ['document_id' => $uuid, 'date' => $date],
             'blancco_hardware_report' => ['system' => ['serial' => $serial]],
-            'blancco_reimage_report' => ['reimages' => [['reimage' => [['dpk' => [['product_key' => $key]]]]]]],
+            'blancco_reimage_report' => ['reimages' => [['reimage' => [['state' => $state], ['end_time' => $endTime ?? $date], ['dpk' => [['product_key' => $key]]]]]]],
         ]];
     }
 }

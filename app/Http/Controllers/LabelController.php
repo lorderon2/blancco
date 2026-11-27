@@ -22,18 +22,18 @@ class LabelController extends Controller
         $headers = ['Cache-Control' => 'no-store'];
 
         try {
-            $report = $summary->latest($cloud->forSerial($data['serial']));
+            $reports = $cloud->forSerial($data['serial']);
         } catch (\Throwable) {
             return response()->json(['message' => 'Nie udało się pobrać raportu z Blancco. Nie wysłano etykiety.'], 503, $headers);
         }
 
-        if (! $report) {
+        if (! $reports) {
             return response()->json(['message' => 'Nie znaleziono raportu dla tego serialu. Nie wysłano etykiety.'], 422, $headers);
         }
 
-        $key = collect($summary->sections($report))->filter(fn ($rows, $title) => str_starts_with($title, 'Instalacja Reimage '))->pluck('Klucz produktu')->filter()->last();
+        $key = $summary->productKeyForLabel($reports);
         if (! is_string($key) || ! preg_match('/^[A-Z0-9]{5}(?:-[A-Z0-9]{5}){4}$/iD', $key)) {
-            return response()->json(['message' => 'Najnowszy raport nie zawiera poprawnego klucza produktu. Nie wysłano etykiety.'], 422, $headers);
+            return response()->json(['message' => 'Nie znaleziono poprawnego klucza produktu w ostatniej udanej instalacji. Nie wysłano etykiety.'], 422, $headers);
         }
 
         return response()->json(['serial' => $data['serial'], 'zpl' => $label->render($data['serial'], $key)], 200, $headers);
