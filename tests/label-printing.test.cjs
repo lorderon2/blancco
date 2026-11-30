@@ -7,8 +7,8 @@ const printer = {uid: 'usb-1', name: 'ZDesigner GK420t', connection: 'usb', devi
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 async function screen({writeFails = false, cloudFails = false, available = [printer]} = {}) {
-    const elements = Object.fromEntries(['label-form', 'label-serial', 'label-printer', 'label-discover', 'label-submit', 'label-status', 'label-settings', 'label-settings-open', 'label-settings-close', 'label-settings-status'].map(id => [id, {
-        value: '', disabled: false, open: false, focusCount: 0, listeners: {},
+    const elements = Object.fromEntries(['label-form', 'label-serial', 'label-printer', 'label-discover', 'label-submit', 'label-status', 'label-settings', 'label-settings-open', 'label-settings-close', 'label-settings-status', 'label-today-only', 'label-history-warning'].map(id => [id, {
+        value: '', checked: true, hidden: true, disabled: false, open: false, focusCount: 0, listeners: {},
         showModal() { this.open = true; },
         close() { this.open = false; this.listeners.close?.(); },
         addEventListener(event, handler) { this.listeners[event] = handler; },
@@ -111,4 +111,25 @@ test('settings remain hidden until requested and closing returns focus to scanni
     assert.equal(dialog.open, false);
     assert.equal(serial.focusCount, focused + 1);
     assert.equal(serial.disabled, false);
+});
+
+
+test('today-only validation is sent by default and historical printing needs explicit unchecking', async () => {
+    const app = await screen();
+    let pending = app.scan();
+    let requests = app.calls.filter(call => call.url.endsWith('/etykiety'));
+    assert.equal(JSON.parse(requests[0].options.body).today_only, true);
+    assert.equal(app.elements['label-today-only'].disabled, true);
+    app.release();
+    await pending;
+    app.elements['label-today-only'].checked = false;
+    app.elements['label-today-only'].listeners.change();
+    assert.equal(app.elements['label-history-warning'].hidden, false);
+    pending = app.scan();
+    requests = app.calls.filter(call => call.url.endsWith('/etykiety'));
+    assert.equal(JSON.parse(requests[1].options.body).today_only, false);
+    app.release();
+    await pending;
+    const reopened = await screen();
+    assert.equal(reopened.elements['label-today-only'].checked, true);
 });

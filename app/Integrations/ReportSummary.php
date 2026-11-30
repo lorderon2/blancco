@@ -18,6 +18,15 @@ class ReportSummary
      */
     public function productKeyForLabel(array $reports): ?string
     {
+        return $this->installationForLabel($reports)['key'] ?? null;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $reports
+     * @return array{key: ?string, completed_at: ?int}|null
+     */
+    public function installationForLabel(array $reports): ?array
+    {
         $installations = [];
         foreach ($reports as $report) {
             foreach ($this->entries($report['data']['blancco_reimage_report']['reimages'] ?? [], 'reimage') as $reimage) {
@@ -33,14 +42,18 @@ class ReportSummary
                     }
                 }
 
-                $installations[] = ['completed_at' => $completedAt, 'key' => $this->field($this->field($reimage, 'dpk'), 'product_key')];
+                $endTime = $this->field($reimage, 'end_time');
+                $endTimestamp = is_string($endTime) ? $this->timestamp($endTime) : PHP_INT_MIN;
+                $installations[] = ['sort_at' => $completedAt, 'completed_at' => $endTimestamp === PHP_INT_MIN ? null : $endTimestamp, 'key' => $this->field($this->field($reimage, 'dpk'), 'product_key')];
             }
         }
 
-        usort($installations, fn (array $a, array $b): int => $b['completed_at'] <=> $a['completed_at']);
-        $key = $installations[0]['key'] ?? null;
+        usort($installations, fn (array $a, array $b): int => $b['sort_at'] <=> $a['sort_at']);
+        if (! $installations) {
+            return null;
+        }
 
-        return is_string($key) ? $key : null;
+        return ['key' => is_string($installations[0]['key']) ? $installations[0]['key'] : null, 'completed_at' => $installations[0]['completed_at']];
     }
 
     public function dateLabel(?string $date): string

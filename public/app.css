@@ -10,3 +10,5 @@
 .brand-logo{display:block;width:220px;height:auto;max-width:100%}@media(max-width:500px){.brand-logo{width:190px}}
 
 .label-print-actions{margin-top:20px}.label-settings{width:min(640px,calc(100% - 32px));max-height:calc(100vh - 48px);overflow-y:auto;padding:28px;border:1px solid #dce4eb;border-radius:12px;color:#172b42;background:#fff;box-shadow:0 24px 80px #172b4233}.label-settings::backdrop{background:#172b4273}.label-settings .page-head{flex-direction:row;align-items:center;margin-bottom:20px}.label-settings h2{margin:0}.label-settings #label-discover{margin-top:16px}.label-settings #label-settings-status{margin:20px 0 0}.label-settings #label-settings-status:empty{display:none}
+
+.label-today-only{margin:20px 0 0}

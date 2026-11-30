@@ -11,6 +11,10 @@
     const settingsOpen = document.getElementById('label-settings-open');
     const settingsClose = document.getElementById('label-settings-close');
     const settingsStatus = document.getElementById('label-settings-status');
+    const todayOnly = document.getElementById('label-today-only');
+    const historyWarning = document.getElementById('label-history-warning');
+    todayOnly.checked = true;
+    historyWarning.hidden = true;
     const storageKey = 'blancco.labelPrinter';
     const bridgeUrl = 'http://127.0.0.1:9100/';
     let devices = [];
@@ -32,6 +36,7 @@
         printers.disabled = busy;
         discover.disabled = busy;
         settingsOpen.disabled = busy;
+        todayOnly.disabled = busy;
         if (ready && !settings.open) serial.focus();
     }
 
@@ -85,6 +90,11 @@
         updateControls();
     });
 
+    todayOnly.addEventListener('change', () => {
+        historyWarning.hidden = todayOnly.checked;
+        if (!serial.disabled) serial.focus();
+    });
+
     form.addEventListener('submit', async event => {
         event.preventDefault();
         if (busy) return;
@@ -103,7 +113,7 @@
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': form.querySelector('[name="_token"]').value,
                 },
-                body: JSON.stringify({serial: scannedSerial}),
+                body: JSON.stringify({serial: scannedSerial, today_only: todayOnly.checked}),
                 signal: AbortSignal.timeout(120000),
                 cache: 'no-store',
             });

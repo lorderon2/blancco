@@ -9,6 +9,8 @@
         @csrf
         <label for="label-serial">Serial Number</label>
         <input id="label-serial" name="serial" type="text" maxlength="100" required autocomplete="off" autofocus disabled>
+        <label class="check label-today-only"><input id="label-today-only" name="today_only" type="checkbox" value="1" checked> Tylko instalacje z dzisiaj</label>
+        <p id="label-history-warning" class="notice error" hidden>Drukowanie starszych etykiet jest włączone. Wydruk nie potwierdza dzisiejszej instalacji urządzenia.</p>
         <div class="label-print-actions"><button id="label-submit" type="submit" class="button primary" disabled>Drukuj etykietę</button></div>
     </form>
     <p id="label-status" role="status" aria-live="polite">Wybierz drukarkę w ustawieniach, aby rozpocząć.</p>

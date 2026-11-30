@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -15,6 +16,7 @@ class LabelPrintingTest extends TestCase
     {
         parent::setUp();
         Http::preventStrayRequests();
+        $this->travelTo(CarbonImmutable::parse('2026-11-27T14:00:00+01:00'));
         config(['blancco.cloud.enabled' => true, 'blancco.cloud.key' => 'synthetic', 'blancco.cloud.url' => 'https://cloud.test/export']);
     }
 
@@ -125,6 +127,58 @@ class LabelPrintingTest extends TestCase
         $this->actingAs(User::factory()->create())->postJson('/etykiety', ['serial' => 'PF123'])
             ->assertUnprocessable()->assertJsonMissingPath('zpl');
         Http::assertSentCount(1);
+    }
+
+    public function test_older_installation_is_blocked_by_default_even_when_today_has_a_failed_report(): void
+    {
+        Http::fake(['cloud.test/*' => Http::response(['reports' => [
+            $this->report('11111111-1111-4111-8111-111111111111', '2026-11-26', 'AAAAA-BBBBB-CCCCC-DDDDD-EEEEE', 'PF123', 'Successful', '2026-11-26T00:00:00+0100'),
+            $this->report('22222222-2222-4222-8222-222222222222', '2026-11-27', '', 'PF123', 'Failed'),
+        ]])]);
+
+        $this->actingAs(User::factory()->create())->postJson('/etykiety', ['serial' => 'PF123'])
+            ->assertUnprocessable()->assertJsonMissingPath('zpl')->assertJsonPath('message', 'Brak udanej instalacji z dzisiaj. Ostatnia udana instalacja: 26.11.2026 00:00. Nie wysłano etykiety. Aby wydrukować starszą etykietę, odznacz „Tylko instalacje z dzisiaj”.');
+        Http::assertSentCount(1);
+    }
+
+    public function test_operator_can_explicitly_allow_an_older_installation(): void
+    {
+        Http::fake(['cloud.test/*' => Http::response(['reports' => [
+            $this->report('11111111-1111-4111-8111-111111111111', '2026-11-26', 'AAAAA-BBBBB-CCCCC-DDDDD-EEEEE'),
+        ]])]);
+
+        $this->actingAs(User::factory()->create())->postJson('/etykiety', ['serial' => 'PF123', 'today_only' => false])
+            ->assertOk()->assertJsonStructure(['zpl']);
+        Http::assertSentCount(1);
+    }
+
+    public function test_installation_day_is_compared_in_polish_timezone(): void
+    {
+        Http::fake(['cloud.test/*' => Http::response(['reports' => [
+            $this->report('11111111-1111-4111-8111-111111111111', '2026-11-26', 'AAAAA-BBBBB-CCCCC-DDDDD-EEEEE', 'PF123', 'Successful', '2026-11-26T23:30:00+0000'),
+        ]])]);
+
+        $this->actingAs(User::factory()->create())->postJson('/etykiety', ['serial' => 'PF123', 'today_only' => true])
+            ->assertOk()->assertJsonStructure(['zpl']);
+        Http::assertSentCount(1);
+    }
+
+    public function test_today_report_header_cannot_confirm_installation_without_end_time(): void
+    {
+        $report = $this->report('11111111-1111-4111-8111-111111111111', '2026-11-27', 'AAAAA-BBBBB-CCCCC-DDDDD-EEEEE');
+        unset($report['blancco_data']['blancco_reimage_report']['reimages'][0]['reimage'][1]);
+        Http::fake(['cloud.test/*' => Http::response(['reports' => [$report]])]);
+
+        $this->actingAs(User::factory()->create())->postJson('/etykiety', ['serial' => 'PF123'])
+            ->assertUnprocessable()->assertJsonMissingPath('zpl');
+        Http::assertSentCount(1);
+    }
+
+    public function test_invalid_today_only_option_is_rejected_before_contacting_cloud(): void
+    {
+        $this->actingAs(User::factory()->create())->postJson('/etykiety', ['serial' => 'PF123', 'today_only' => 'off'])
+            ->assertUnprocessable()->assertJsonValidationErrors('today_only');
+        Http::assertNothingSent();
     }
 
     private function report(string $uuid, string $date, string $key, string $serial = 'PF123', string $state = 'Successful', ?string $endTime = null): array
