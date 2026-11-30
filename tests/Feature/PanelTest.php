@@ -39,7 +39,7 @@ class PanelTest extends TestCase
         $jobId = InstallationJob::oldest('id')->firstOrFail()->id;
         $response->assertRedirect('/zlecenia/'.$jobId);
         $this->assertDatabaseCount('installation_jobs', 2);
-        $this->get('/zlecenia/'.$jobId)->assertOk()->assertSee('PF123')->assertSee('1WIN11PROPL');
+        $this->get('/zlecenia/'.$jobId)->assertOk()->assertSee('PF123')->assertSee('1WIN11PROPL.wim');
         $this->post('/zlecenia/'.$jobId.'/anuluj', ['reason' => 'Wycofano dokument'])->assertRedirect();
         $this->assertDatabaseHas('installation_jobs', ['id' => $jobId, 'lifecycle_status' => 'cancelled']);
         $this->post('/zlecenia', $data)->assertRedirect('/zlecenia/'.$jobId);

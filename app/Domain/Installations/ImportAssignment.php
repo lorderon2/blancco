@@ -40,7 +40,7 @@ final class ImportAssignment
             }
             $config = app(LegacyConfiguration::class)->resolve($data['source'], $data['windows_version'], $data['country'], (bool) $data['use_dpk'], (bool) ($data['has_coa'] ?? false));
             if ($existing?->image !== null) {
-                $config['image_name_snapshot'] = $existing->image->name;
+                $config['image_name_snapshot'] = ImageName::withWimExtension($existing->image->name);
             }
             if (! empty($data['blocked_reason'])) {
                 $config['preparation_status'] = 'blocked';

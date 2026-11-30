@@ -11,11 +11,11 @@ class LegacyConfigurationTest extends TestCase
     {
         $rules = new LegacyConfiguration;
         $pl = $rules->resolve('idosell', 'WINDOWS_10_HOME', 'Polska', true, true);
-        $this->assertSame('1WIN10PROPL', $pl['image_name_snapshot']);
+        $this->assertSame('1WIN10PROPL.wim', $pl['image_name_snapshot']);
         $this->assertFalse($pl['use_dpk']);
         $this->assertSame('ready', $pl['preparation_status']);
         $de = $rules->resolve('idosell', 'WINDOWS_10_HOME', 'Niemcy', true, true);
-        $this->assertSame('GER10PRO', $de['image_name_snapshot']);
+        $this->assertSame('GER10PRO.wim', $de['image_name_snapshot']);
         $this->assertSame('blocked', $de['preparation_status']);
         $this->assertFalse($de['use_dpk']);
     }
@@ -30,7 +30,7 @@ class LegacyConfigurationTest extends TestCase
     public function test_department_image_has_no_spaces_and_no_dpk(): void
     {
         $config = (new LegacyConfiguration)->resolve('department', 'WINDOWS_10_HOME', 'Niemcy', true);
-        $this->assertSame('2WIN10HOMEPLODD', $config['image_name_snapshot']);
+        $this->assertSame('2WIN10HOMEPLODD.wim', $config['image_name_snapshot']);
         $this->assertFalse($config['use_dpk']);
     }
 }

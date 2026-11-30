@@ -28,6 +28,9 @@ class ImageNameMigrationTest extends TestCase
         $this->assertSame('GER11PRO', $job->image_name_snapshot);
         $this->assertNotSame($before['configuration_hash'], $job->configuration_hash);
         $this->assertSame(array_diff_key($before, array_flip(['image_name_snapshot', 'configuration_hash'])), array_diff_key($job->getRawOriginal(), array_flip(['image_name_snapshot', 'configuration_hash'])));
+        $extensionMigration = require database_path('migrations/2026_11_30_110653_append_wim_extension_to_image_names.php');
+        $extensionMigration->up();
+        $job->refresh();
         $this->assertSame($job->configuration_hash, app(ImportAssignment::class)->import($data)->configuration_hash);
         $after = $job->getRawOriginal();
         $migration->up();
