@@ -58,18 +58,21 @@
         if (busy) return;
         busy = true;
         updateControls();
-        show('Wyszukiwanie drukarek USB…');
+        show('Wyszukiwanie drukarek USB i sieciowych…');
         try {
             const response = await bridge('available');
             const available = await response.json();
-            devices = (available.printer || []).filter(device => typeof device.connection === 'string' && device.connection.toLowerCase() === 'usb');
-            printers.replaceChildren(new Option('Wybierz drukarkę USB', ''));
-            for (const device of devices) printers.add(new Option(device.name || device.uid, device.uid));
+            devices = (available.printer || []).filter(device => typeof device.connection === 'string' && ['usb', 'network'].includes(device.connection.toLowerCase()));
+            printers.replaceChildren(new Option('Wybierz drukarkę', ''));
+            for (const device of devices) {
+                const connection = device.connection.toLowerCase() === 'network' ? 'sieć' : 'USB';
+                printers.add(new Option(`${device.name || device.uid} (${connection})`, device.uid));
+            }
             if (devices.some(device => device.uid === savedPrinter)) printers.value = savedPrinter;
-            show(devices.some(device => device.uid === printers.value) ? `Gotowe do skanowania · ${devices.find(device => device.uid === printers.value)?.name || printers.value}` : devices.length ? 'Wybierz drukarkę w ustawieniach, aby rozpocząć skanowanie.' : 'Browser Print nie zwrócił żadnej drukarki USB. Sprawdź kabel, zasilanie i konfigurację Browser Print.', !devices.length);
+            show(devices.some(device => device.uid === printers.value) ? `Gotowe do skanowania · ${devices.find(device => device.uid === printers.value)?.name || printers.value}` : devices.length ? 'Wybierz drukarkę w ustawieniach, aby rozpocząć skanowanie.' : 'Browser Print nie zwrócił drukarek USB ani sieciowych. Sprawdź połączenie i listę urządzeń w Browser Print.', !devices.length);
         } catch (error) {
             devices = [];
-            printers.replaceChildren(new Option('Wybierz drukarkę USB', ''));
+            printers.replaceChildren(new Option('Wybierz drukarkę', ''));
             show('Nie można połączyć się z Zebra Browser Print. Uruchom program i zezwól stronie na dostęp do sieci lokalnej w przeglądarce.', true);
         } finally {
             busy = false;

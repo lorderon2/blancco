@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const printer = {uid: 'usb-1', name: 'ZDesigner GK420t', connection: 'usb', deviceType: 'printer', provider: 'com.zebra', manufacturer: 'Zebra'};
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-async function screen({writeFails = false, cloudFails = false, available = [printer]} = {}) {
+async function screen({writeFails = false, cloudFails = false, available = [printer], savedPrinter = 'usb-1'} = {}) {
     const elements = Object.fromEntries(['label-form', 'label-serial', 'label-printer', 'label-discover', 'label-submit', 'label-status', 'label-settings', 'label-settings-open', 'label-settings-close', 'label-settings-status', 'label-today-only', 'label-history-warning'].map(id => [id, {
         value: '', checked: true, hidden: true, disabled: false, open: false, focusCount: 0, listeners: {},
         showModal() { this.open = true; },
@@ -20,7 +20,7 @@ async function screen({writeFails = false, cloudFails = false, available = [prin
     let releaseCloud;
     vm.runInNewContext(readFileSync('public/label-printing.js', 'utf8'), {
         document: {getElementById: id => elements[id]},
-        localStorage: {getItem: () => 'usb-1', setItem() {}},
+        localStorage: {getItem: () => savedPrinter, setItem() {}},
         Option: function(text, value) { this.text = text; this.value = value; },
         AbortSignal,
         fetch: async (url, options) => {
@@ -77,8 +77,8 @@ test('missing key never reaches the local printer', async () => {
     assert.match(app.elements['label-status'].textContent, /Brak klucza/);
 });
 
-test('network printers are excluded and keep scanning disabled', async () => {
-    const app = await screen({available: [{...printer, connection: 'network'}]});
+test('unsupported connection types keep scanning disabled', async () => {
+    const app = await screen({available: [{...printer, connection: 'bluetooth'}]});
     assert.equal(app.elements['label-serial'].disabled, true);
     await app.scan();
     assert.equal(app.calls.length, 1);
@@ -132,4 +132,20 @@ test('today-only validation is sent by default and historical printing needs exp
     await pending;
     const reopened = await screen();
     assert.equal(reopened.elements['label-today-only'].checked, true);
+});
+
+
+test('selected network printer receives the job with its network connection intact', async () => {
+    const networkPrinter = {...printer, uid: 'TL-PS110P:9100', name: 'TL-PS110P_1', connection: 'network'};
+    const app = await screen({available: [printer, networkPrinter], savedPrinter: networkPrinter.uid});
+    assert.equal(app.elements['label-serial'].disabled, false);
+    const pending = app.scan();
+    app.release();
+    await pending;
+    const writes = app.calls.filter(call => call.url.endsWith('/write'));
+    assert.equal(writes.length, 1);
+    const payload = JSON.parse(writes[0].options.body);
+    assert.equal(payload.device.uid, 'TL-PS110P:9100');
+    assert.equal(payload.device.connection, 'network');
+    assert.equal(payload.data, '^XA^XZ');
 });
